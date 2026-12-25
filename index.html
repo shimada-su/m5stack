@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>つなぐブロック</title>
+<style>
+:root{
+  --mat:#1d5a4d; --mat-line:#2b6b5d; --mat-strong:#3b7d6e;
+  --paper:#faf8f1; --ink:#20302b; --sub:#5c6b65; --edge:#d9d5c6;
+  --in:#f6c445; --logic:#dfe8e4; --out:#f58a6b; --wire:#f4eed8; --live:#fff27a;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
+body{font:16px/1.5 "Hiragino Maru Gothic ProN","Noto Sans JP","Noto Sans CJK JP",sans-serif;color:var(--ink);
+  background:var(--paper);display:grid;grid-template:auto minmax(0,1fr)/200px minmax(0,1fr);
+  height:100dvh;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+button,select,input{font:inherit;color:inherit}
+button{min-height:44px;border:1.5px solid var(--edge);border-radius:10px;background:#fff;padding:0 14px;cursor:pointer;white-space:nowrap}
+button:active{background:#efece0}
+button.main{background:var(--ink);border-color:var(--ink);color:#fff}
+:focus-visible{outline:3px solid #2f7de1;outline-offset:2px}
+[hidden]{display:none!important}
+
+header{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1.5px solid var(--edge);flex-wrap:wrap}
+h1{font-size:18px;margin:0 6px 0 0;white-space:nowrap}
+#devices{display:flex;gap:8px;flex:1;min-width:0;overflow-x:auto}
+.dev{display:flex;align-items:center;gap:8px;font-size:14px;padding:0 6px 0 12px;border:1.5px solid var(--edge);border-radius:10px;background:#fff;white-space:nowrap}
+.dev i{width:10px;height:10px;border-radius:50%;background:#c9a227}
+.dev.on i{background:#2a9d62}
+.dev button{border:0;background:none;padding:0 10px;min-width:40px}
+#run[aria-pressed=true]{background:#2a7d54;border-color:#2a7d54;color:#fff}
+
+#palette{border-right:1.5px solid var(--edge);overflow:auto;padding:8px 12px 20px}
+#palette h2{font-size:13px;font-weight:600;color:var(--sub);margin:12px 0 6px}
+.item{display:flex;align-items:center;gap:10px;width:100%;margin-bottom:6px;padding:0 10px;text-align:left;font-size:15px;touch-action:pan-y}
+.ico{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;flex:none}
+.ico svg{width:21px;height:21px;fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.c-in{background:var(--in)}.c-logic{background:var(--logic)}.c-out{background:var(--out)}
+
+#stage{position:relative;overflow:hidden;background-color:var(--mat);touch-action:none}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#wires{position:absolute;overflow:visible;width:1px;height:1px}
+#wires path{fill:none}
+.w{stroke:var(--wire);stroke-width:4;stroke-linecap:round;pointer-events:none}
+.w.live{stroke:var(--live);stroke-width:7}
+.w.sel{stroke:#fff;stroke-width:7}
+.w.draft{stroke-dasharray:4 10}
+.hit{stroke:transparent;stroke-width:32;pointer-events:stroke;cursor:pointer}
+.node{position:absolute;width:184px;height:76px;background:var(--paper);border-radius:14px;display:flex;align-items:center;gap:10px;padding:0 20px 0 12px;
+  box-shadow:0 3px 0 #123c33;cursor:grab;touch-action:none}
+.node .ico{width:44px;height:52px;border-radius:10px}.node .ico svg{width:27px;height:27px}
+.node div{min-width:0}.node b{display:block;font-size:14px;line-height:1.3}
+.node div span{display:block;font-size:13px;line-height:1.35;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.node.sel{box-shadow:0 0 0 4px #fff,0 3px 0 4px #123c33}
+.node.live{background:var(--live)}
+.node.target{box-shadow:0 0 0 4px var(--live)}
+.port{position:absolute;width:44px;height:44px;margin:-22px;display:grid;place-items:center;touch-action:none;cursor:crosshair}
+.port::before{content:"";width:20px;height:20px;border-radius:50%;background:var(--paper);border:4px solid var(--ink)}
+.port.out{left:184px}.port.inp{left:0;pointer-events:none}
+.port.out.two{height:36px;margin:-18px -22px}
+.port em{position:absolute;right:36px;font:600 12px/1 sans-serif;color:var(--sub)}
+.port.arm::before{background:var(--live)}
+#cut{position:absolute;transform:translate(-50%,-50%)}
+#zoom{position:absolute;right:12px;top:12px;display:flex;gap:6px}
+#empty{position:absolute;inset:0;display:grid;place-items:center;color:#e9f1ee;text-align:center;pointer-events:none;padding:20px}
+
+.panel{position:absolute;background:var(--paper);border-radius:16px;box-shadow:0 4px 0 #123c33;padding:14px}
+#settings{right:12px;top:70px;width:300px;max-height:calc(100% - 82px);overflow:auto}
+.panel h2{font-size:16px;margin:0}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.f{margin-top:12px}.f>label,.f>p{display:block;font-size:13px;color:var(--sub);margin:0 0 4px}
+.f select,.f input{width:100%;min-height:44px;border:1.5px solid #b9b5a4;border-radius:10px;background:#fff;padding:0 10px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{flex:1 0 auto;padding:0 10px}
+.seg button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.seg .sw{flex:none;width:44px;padding:0;border:2px solid #b9b5a4}
+.seg .sw[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:2px}
+.acts{display:flex;gap:8px;margin-top:16px}.acts button{flex:1}
+#sim{left:12px;bottom:12px;width:316px}
+#simscr{height:84px;border-radius:10px;background:#000;color:#fff;margin:10px 0;padding:8px 10px;font-size:18px;position:relative;overflow:hidden;overflow-wrap:anywhere}
+#simled{position:absolute;right:9px;top:9px;width:14px;height:14px;border-radius:50%;background:#5a2020;border:1px solid #888}
+#simled.on{background:#ff3b30}#simled.b{animation:bl .5s steps(2,jump-none) infinite}
+@keyframes bl{from{background:#5a2020}to{background:#ff3b30}}
+#sim .seg{margin-top:6px}#sim label{display:flex;align-items:center;gap:8px;font-size:13px;margin-top:8px;white-space:nowrap}
+#sim input{flex:1;min-width:0;height:36px;accent-color:var(--ink)}
+#toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:8px 16px;display:flex;align-items:center;gap:12px;max-width:92vw;z-index:9}
+#toast button{background:none;color:var(--live);border:0;padding:0 6px}
+#menu{position:fixed;right:12px;top:62px;z-index:8;display:grid;gap:6px}
+
+@media (max-width:760px),(orientation:portrait) and (max-width:900px){
+  body{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}
+  #stage{grid-row:2}#toast{top:126px}
+  #palette{grid-row:3;border:0;border-top:1.5px solid var(--edge);display:flex;gap:8px;padding:10px 12px;overflow:auto hidden}
+  #palette h2{display:none}.item{width:auto;flex:none;margin:0;touch-action:pan-x}
+  #devices{order:9;flex-basis:100%}#devices:empty{display:none}
+  #sim{max-width:calc(100% - 24px)}
+  #settings{top:auto;bottom:12px;left:12px;right:12px;width:auto;max-height:70%}
+  #stage.editing #sim{display:none}
+}
+@media (max-width:480px){#sim{padding:10px}#simscr{height:56px;margin:6px 0}#sim label{margin-top:2px}h1{display:none}header{gap:6px;padding:8px}header button{padding:0 10px}}
+@media (prefers-reduced-motion:reduce){#simled.b{animation:none;background:#ff3b30}}
+</style>
+</head>
+<body>
+<header>
+  <h1>つなぐブロック</h1>
+  <button id="connect" class="main">ブロックを接続</button>
+  <div id="devices"></div>
+  <button id="run" aria-pressed="true">動作中</button>
+  <button id="more" aria-expanded="false">メニュー</button>
+</header>
+<nav id="palette" aria-label="部品"></nav>
+<main id="stage">
+  <div id="world"><svg id="wires"></svg><button id="cut" hidden>線を消す</button></div>
+  <div id="empty" hidden>部品をタップするか、ここへ引き出してください</div>
+  <div id="zoom"><button id="zo" aria-label="縮小">−</button><button id="zf">全体</button><button id="zi" aria-label="拡大">＋</button></div>
+  <section id="sim" class="panel" hidden aria-label="お試しブロック">
+    <div class="row"><h2>お試しブロック</h2><button id="simx">閉じる</button></div>
+    <div id="simscr"><span id="simtxt"></span><i id="simled"></i></div>
+    <div class="seg" id="simbtn"></div>
+    <label>温度 <input id="simt" type="range" min="-10" max="50" value="24"><output id="simto">24℃</output></label>
+    <label>湿度 <input id="simh" type="range" min="0" max="100" value="50"><output id="simho">50%</output></label>
+  </section>
+  <section id="settings" class="panel" hidden aria-label="部品の設定"></section>
+</main>
+<div id="menu" class="panel" hidden>
+  <button id="msim">お試しブロックを開く</button>
+  <button id="mexp">ファイルに保存</button>
+  <button id="mimp">ファイルを読み込む</button>
+  <button id="mclr">全部消す</button>
+  <input id="file" type="file" accept=".json,application/json" hidden>
+</div>
+<div id="toast" role="status" hidden><span></span><button hidden>元に戻す</button></div>
+
+<script>
+'use strict';
+// ===== マイコン側と同じ値にする =====
+const SERVICE='7a1c0001-5b3e-4d2a-9f60-2c8e4b7d1a10';
+const EVENT  ='7a1c0002-5b3e-4d2a-9f60-2c8e4b7d1a10';
+const COMMAND='7a1c0003-5b3e-4d2a-9f60-2c8e4b7d1a10';
+
+const $=id=>document.getElementById(id);
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+const W=184,H=76,SIM='お試しブロック';
+
+// ===== 部品の定義。ここに足すと部品が増える =====
+const ICON={
+  button:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>',
+  motion:'<rect x="8" y="5" width="8" height="14" rx="2"/><path d="M4 9v6M20 9v6"/>',
+  env:'<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0zM17 6h3M17 10h3"/>',
+  timer:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>',
+  wait:'<path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/>',
+  count:'<path d="M5 5v14M9 5v14M13 5v14M17 5v14M3 16l17-8"/>',
+  toggle:'<path d="M3 12h6l5-6h6M9 12l5 6h6"/>',
+  led:'<path d="M8 14a6 6 0 1 1 8 0v3H8zM10 21h4"/>',
+  screen:'<rect x="3" y="5" width="18" height="13" rx="2"/><path d="M7 14l3-4 3 3 2-2 2 3"/>',
+  text:'<path d="M5 6h14M12 6v13M9 19h6"/>',
+  beep:'<path d="M4 10v4h4l5 4V6l-5 4zM17 9c1.5 2 1.5 4 0 6"/>',
+  sound:'<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
+  speak:'<path d="M4 5h16v11H11l-5 4v-4H4z"/>'
+};
+const COLORS=[['ff3b30','赤'],['ff9500','オレンジ'],['ffd60a','黄'],['34c759','緑'],['0a84ff','青'],['af52de','紫'],['ffffff','白'],['000000','黒']];
+const pick=(opts,v)=>(opts.find(o=>o[0]===v)||opts[0])[1];
+const BTN=[['press','押したら'],['double','2回押したら'],['long','長押ししたら']];
+const MOT=[['shake','振ったら'],['up','表を上にしたら'],['down','裏返したら'],['stand','立てたら']];
+const WHAT=[['t','温度'],['h','湿度']],CMP=[['ge','以上'],['le','以下']];
+const LED=[['b','点滅'],['1','点ける'],['0','消す']];
+const PITCH=[['1000','低い'],['2000','ふつう'],['4000','高い']];
+const SND=[['chime','ピンポン'],['buzz','ブブー'],['fan','ファンファーレ']];
+const seg=(k,label,opts)=>({k,label,kind:'seg',opts}),num=(k,label,min,max,step=1)=>({k,label,kind:'num',min,max,step}),txt=(k,label,max)=>({k,label,kind:'txt',max});
+
+const TYPES={
+  button:{cat:'in',hw:1,name:'ボタン',def:{b:'A',e:'press'},f:[seg('b','ボタン',[['A','A(正面)'],['B','B(側面)']]),seg('e','いつ',BTN)],sum:c=>c.b+'を'+pick(BTN,c.e)},
+  motion:{cat:'in',hw:1,name:'動き',def:{e:'shake'},f:[seg('e','いつ',MOT)],sum:c=>pick(MOT,c.e)},
+  env:{cat:'in',hw:1,name:'温度・湿度',def:{w:'t',v:28,c:'ge'},f:[seg('w','はかるもの',WHAT),num('v','数値(℃ または %)',-10,100,.5),seg('c','条件',CMP)],sum:c=>`${pick(WHAT,c.w)} ${c.v}${c.w==='t'?'℃':'%'}${pick(CMP,c.c)}`},
+  timer:{cat:'in',name:'タイマー',def:{s:10},f:[num('s','何秒ごと',1,3600)],sum:c=>c.s+'秒ごと'},
+  wait:{cat:'logic',name:'待つ',def:{s:2},f:[num('s','待つ秒数',.1,600,.1)],sum:c=>c.s+'秒待つ'},
+  count:{cat:'logic',name:'かぞえる',def:{n:3},f:[num('n','何回目で進む',1,999)],sum:c=>c.n+'回ごとに進む'},
+  toggle:{cat:'logic',name:'交互',outs:2,def:{},f:[],sum:()=>'1と2を順番に'},
+  led:{cat:'out',hw:1,name:'ランプ',def:{m:'b'},f:[seg('m','光り方',LED)],sum:c=>pick(LED,c.m),cmd:c=>'led:'+c.m},
+  screen:{cat:'out',hw:1,name:'画面の色',def:{c:'0a84ff'},f:[{k:'c',label:'色',kind:'color',opts:COLORS}],sum:c=>pick(COLORS,c.c)+'にする',cmd:c=>'scr:'+c.c},
+  text:{cat:'out',hw:1,name:'画面の文字',def:{t:'こんにちは'},f:[txt('t','文字(14文字まで)',14)],sum:c=>c.t||'文字を消す',cmd:c=>'txt:'+c.t},
+  beep:{cat:'out',hw:1,name:'ブザー',def:{p:'2000',s:.2},f:[seg('p','高さ',PITCH),num('s','長さ(秒)',.1,3,.1)],sum:c=>`${pick(PITCH,c.p)}音 ${c.s}秒`,cmd:c=>`beep:${c.p}:${Math.round(c.s*1000)}`},
+  sound:{cat:'out',name:'タブレットの音',def:{k:'chime'},f:[seg('k','音',SND)],sum:c=>pick(SND,c.k),act:c=>playSound(c.k)},
+  speak:{cat:'out',name:'しゃべる',def:{t:'お知らせです'},f:[txt('t','読み上げる言葉',60)],sum:c=>c.t||'(言葉なし)',act:c=>{if(c.t&&window.speechSynthesis){const u=new SpeechSynthesisUtterance(c.t);u.lang='ja-JP';speechSynthesis.speak(u)}}}
+};
+const CATS=[['in','きっかけ'],['logic','流れを変える'],['out','動作']];
+const outsOf=n=>TYPES[n.type].outs||1;
+const portY=(n,o)=>outsOf(n)===1?H/2:(o?H-19:19);
+
+// ===== 状態 =====
+let P={nodes:[],wires:[]},view={x:20,y:20,k:1},selNode=null,selWire=null,running=true,arm=null,draft=null;
+let rt=new Map(),timers=new Set();
+const devices=new Map();
+const node=id=>P.nodes.find(n=>n.id===id);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+
+function save(){try{localStorage.setItem('tsunagu',JSON.stringify(P))}catch{}}
+// 保存ファイルは中身を確かめてから使う
+function clean(raw){
+  const out={nodes:[],wires:[]},ids=new Set();
+  if(!raw||!Array.isArray(raw.nodes)||!Array.isArray(raw.wires))throw Error('format');
+  for(const n of raw.nodes){
+    if(!n||!Object.hasOwn(TYPES,n.type)||typeof n.id!=='string'||ids.has(n.id))continue;
+    const T=TYPES[n.type],cfg={...T.def};
+    for(const f of T.f){const v=n.cfg?.[f.k];
+      if(f.opts){if(f.opts.some(o=>o[0]===v))cfg[f.k]=v}
+      else if(f.kind==='num'){if(Number.isFinite(v))cfg[f.k]=clamp(v,f.min,f.max)}
+      else if(typeof v==='string')cfg[f.k]=v.slice(0,f.max)}
+    ids.add(n.id);
+    out.nodes.push({id:n.id,type:n.type,x:Number.isFinite(n.x)?n.x:0,y:Number.isFinite(n.y)?n.y:0,cfg,dev:typeof n.dev==='string'?n.dev:'*'});
+  }
+  const g=id=>out.nodes.find(n=>n.id===id);
+  for(const w of raw.wires){const a=g(w?.a),b=g(w?.b);
+    if(a&&b&&Number.isInteger(w.o)&&w.o>=0&&w.o<outsOf(a)&&canWire(out,a,b,w.o))out.wires.push({a:a.id,o:w.o,b:b.id})}
+  return out;
+}
+function reaches(p,from,to){const seen=new Set(),q=[from];while(q.length){const x=q.pop();if(x===to)return true;if(seen.has(x))continue;seen.add(x);p.wires.forEach(w=>w.a===x&&q.push(w.b))}return false}
+function canWire(p,a,b,o){return TYPES[b.type].cat!=='in'&&TYPES[a.type].cat!=='out'&&!p.wires.some(w=>w.a===a.id&&w.b===b.id&&w.o===o)&&!reaches(p,b.id,a.id)}
+const SAMPLE=()=>({nodes:[
+  {id:'s1',type:'button',x:40,y:80,cfg:{b:'A',e:'press'},dev:'*'},
+  {id:'s2',type:'toggle',x:290,y:80,cfg:{},dev:'*'},
+  {id:'s3',type:'led',x:540,y:20,cfg:{m:'b'},dev:'*'},
+  {id:'s4',type:'led',x:540,y:140,cfg:{m:'0'},dev:'*'}],
+  wires:[{a:'s1',o:0,b:'s2'},{a:'s2',o:0,b:'s3'},{a:'s2',o:1,b:'s4'}]});
+
+// ===== 実行 =====
+const later=(fn,ms)=>{const t=setTimeout(()=>{timers.delete(t);fn()},ms);timers.add(t)};
+function resetRuntime(){timers.forEach(clearTimeout);timers.clear();rt.forEach(r=>clearInterval(r.iv));rt.clear();P.nodes.forEach(startNode)}
+function startNode(n){clearInterval(rt.get(n.id)?.iv);const r={n:0,side:0,last:new Map()};rt.set(n.id,r);if(running&&n.type==='timer')r.iv=setInterval(()=>fire(n),n.cfg.s*1000)}
+function flash(e){if(!e)return;e.classList.add('live');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('live'),350)}
+function fire(n,o=0){
+  if(!running||!node(n.id))return;
+  flash($('n-'+n.id));
+  P.wires.forEach((w,i)=>{if(w.a===n.id&&w.o===o){flash($('w-'+i));const t=node(w.b);if(t)exec(t)}});
+}
+function exec(n){
+  const T=TYPES[n.type],c=n.cfg,r=rt.get(n.id);
+  flash($('n-'+n.id));
+  if(n.type==='wait')later(()=>fire(n),c.s*1000);
+  else if(n.type==='count'){if(++r.n>=c.n){r.n=0;fire(n)}}
+  else if(n.type==='toggle'){const s=r.side;r.side=1-s;fire(n,s)}
+  else if(T.cmd)sendTo(n.dev,T.cmd(c));
+  else if(T.act)T.act(c);
+}
+function sendTo(name,cmd){
+  const to=[...devices.values()].filter(d=>d.on&&(name==='*'||d.name===name));
+  if(!to.length)toast(name==='*'?'ブロックがつながっていません':`${name} がつながっていません`);
+  to.forEach(d=>d.send(cmd));
+}
+function onEvent(d,msg){
+  const [k,a,b]=msg.split(':');
+  if(k==='bat'){d.bat=+a;drawDevices();return}
+  if(k==='env'){d.t=+a;d.h=+b;drawDevices()}
+  if(!running)return;
+  for(const n of P.nodes){
+    if(n.dev!=='*'&&n.dev!==d.name)continue;
+    const c=n.cfg;
+    if(k==='btn'&&n.type==='button'&&c.b===a&&c.e===b)fire(n);
+    if(k==='imu'&&n.type==='motion'&&c.e===a)fire(n);
+    if(k==='env'&&n.type==='env'){
+      // 条件に入った瞬間だけ動かす。境目で何度も動かないよう0.5の幅を持たせる
+      const v=c.w==='t'?d.t:d.h,L=rt.get(n.id).last,was=L.get(d.name)||false,m=was?.5:0;
+      if(!Number.isFinite(v))continue;
+      const now=c.c==='ge'?v>=c.v-m:v<=c.v+m;
+      L.set(d.name,now);if(now&&!was)fire(n);
+    }
+  }
+}
+
+// ===== 音 =====
+let ac;
+function audio(){try{ac??=new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}catch{}return ac}
+addEventListener('pointerup',audio);
+function playSound(k){
+  const a=audio();if(!a)return;
+  const S={chime:[[988,0,.35],[784,.35,.6]],buzz:[[150,0,.25],[150,.3,.5]],fan:[[523,0,.12],[523,.14,.12],[523,.28,.12],[784,.42,.6]]}[k];
+  for(const [f,t,d] of S){const o=a.createOscillator(),g=a.createGain(),s=a.currentTime+t;o.type=k==='buzz'?'sawtooth':'triangle';o.frequency.value=f;
+    g.gain.setValueAtTime(.25,s);g.gain.exponentialRampToValueAtTime(.001,s+d);o.connect(g).connect(a.destination);o.start(s);o.stop(s+d)}
+}
+
+// ===== Bluetooth =====
+class BleBlock{
+  constructor(dev){this.dev=dev;this.name=dev.name||'ブロック '+dev.id.slice(0,4);this.on=false;this.q=Promise.resolve();this.wait=0;
+    dev.addEventListener('gattserverdisconnected',()=>this.lost())}
+  async open(){
+    const g=await this.dev.gatt.connect(),s=await g.getPrimaryService(SERVICE);
+    this.cmd=await s.getCharacteristic(COMMAND);
+    const ev=await s.getCharacteristic(EVENT);
+    if(this.ev!==ev){this.ev=ev;ev.addEventListener('characteristicvaluechanged',e=>onEvent(this,new TextDecoder().decode(e.target.value)))}
+    await ev.startNotifications();
+    if(this.gone){g.disconnect();return}
+    this.on=true;drawDevices();this.send('hi');
+  }
+  async lost(){
+    const was=this.on;this.on=false;drawDevices();
+    if(this.gone||this.retrying||!was)return;
+    this.retrying=true;toast(this.name+' が切れました。つなぎ直しています');
+    for(let ms=1000;!this.gone&&!this.on;ms=Math.min(ms*2,15000)){
+      await new Promise(r=>setTimeout(r,ms));
+      if(this.gone)break;
+      try{await this.open()}catch{}
+    }
+    this.retrying=false;
+  }
+  // BLE は同時に1つしか書き込めないので順番に送る
+  send(text){
+    if(this.wait>20)return;
+    this.wait++;
+    this.q=this.q.then(()=>this.cmd.writeValueWithResponse(new TextEncoder().encode(text))).catch(e=>console.warn('送信失敗',text,e)).finally(()=>this.wait--);
+  }
+  close(){this.gone=true;this.on=false;try{this.dev.gatt.disconnect()}catch{}}
+}
+$('connect').onclick=async()=>{
+  if(!navigator.bluetooth){toast(isSecureContext?'このブラウザーはBluetoothに対応していません。AndroidのChromeで開いてください':'Bluetoothを使うには https:// のページで開いてください');return}
+  let dev;
+  try{dev=await navigator.bluetooth.requestDevice({filters:[{services:[SERVICE]}]})}
+  catch(e){if(e.name!=='NotFoundError')toast('接続画面を開けませんでした。Bluetoothと権限を確認してください');return}
+  const old=[...devices.values()].find(d=>d.dev?.id===dev.id);
+  if(old?.on){toast(old.name+' はもうつながっています');return}
+  if(old?.retrying){toast(old.name+' をつなぎ直しています');return}
+  const b=new BleBlock(dev);devices.set(b.name,b);drawDevices();
+  try{await b.open();if(b.on)toast(b.name+' とつながりました')}
+  catch(e){console.warn(e);b.close();if(devices.get(b.name)===b)devices.delete(b.name);drawDevices();toast('つながりませんでした。ブロックの電源を入れ直して試してください')}
+};
+function drawDevices(){
+  const box=$('devices');box.textContent='';
+  for(const d of devices.values()){
+    const e=el('div','dev'+(d.on?' on':''));e.append(el('i'));
+    let s=d.name;if(!d.on)s+=' 接続中…';if(d.bat>=0)s+=` 電池${d.bat}%`;if(Number.isFinite(d.t))s+=` ${d.t}℃ ${d.h}%`;
+    e.append(el('span','',s));
+    const x=el('button','','×');x.setAttribute('aria-label',d.name+'を切断');x.onclick=()=>{d.close();devices.delete(d.name);drawDevices()};
+    e.append(x);box.append(e);
+  }
+}
+
+// ===== お試しブロック =====
+const sim={name:SIM,on:true,close(){$('sim').hidden=true},send(cmd){
+  const i=cmd.indexOf(':'),k=cmd.slice(0,i),v=cmd.slice(i+1);
+  if(k==='led')$('simled').className=v==='1'?'on':v==='b'?'b':'';
+  if(k==='scr'){const n=parseInt(v,16),l=((n>>16)*299+(n>>8&255)*587+(n&255)*114)/1000;$('simscr').style.background='#'+v;$('simscr').style.color=l>140?'#000':'#fff'}
+  if(k==='txt')$('simtxt').textContent=v;
+  if(k==='beep'){const a=audio();if(a){const [f,ms]=v.split(':').map(Number),o=a.createOscillator(),g=a.createGain();o.type='square';o.frequency.value=f;g.gain.value=.05;o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+ms/1000)}}
+}};
+function openSim(){$('sim').hidden=false;devices.set(SIM,sim);drawDevices()}
+$('simx').onclick=()=>{sim.close();devices.delete(SIM);drawDevices()};
+for(const [t,ev] of [['A','btn:A:press'],['A 2回','btn:A:double'],['A 長押し','btn:A:long'],['B','btn:B:press'],['B 2回','btn:B:double'],['B 長押し','btn:B:long'],['振る','imu:shake'],['表','imu:up'],['裏','imu:down'],['立てる','imu:stand']]){
+  const b=el('button','',t);b.onclick=()=>onEvent(sim,ev);$('simbtn').append(b)}
+$('simt').oninput=$('simh').oninput=()=>{const t=$('simt').value,h=$('simh').value;$('simto').textContent=t+'℃';$('simho').textContent=h+'%';onEvent(sim,`env:${t}:${h}`)};
+
+// ===== 描画 =====
+function icon(type){const i=el('span','ico c-'+TYPES[type].cat);i.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[type]}</svg>`;return i}
+function drawView(){
+  $('world').style.transform=`translate(${view.x}px,${view.y}px) scale(${view.k})`;
+  const s=24*view.k,b=s*5,st=$('stage').style;
+  st.backgroundImage='linear-gradient(var(--mat-strong) 1px,transparent 1px),linear-gradient(90deg,var(--mat-strong) 1px,transparent 1px),linear-gradient(var(--mat-line) 1px,transparent 1px),linear-gradient(90deg,var(--mat-line) 1px,transparent 1px)';
+  st.backgroundSize=`${b}px ${b}px,${b}px ${b}px,${s}px ${s}px,${s}px ${s}px`;st.backgroundPosition=`${view.x}px ${view.y}px`;
+}
+const curve=(x1,y1,x2,y2)=>{const d=Math.max(50,Math.abs(x2-x1)/2);return `M${x1} ${y1}C${x1+d} ${y1} ${x2-d} ${y2} ${x2} ${y2}`};
+const svgPath=(d,c)=>{const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',d);p.setAttribute('class',c);return p};
+function drawWires(){
+  const s=$('wires');s.textContent='';$('cut').hidden=true;
+  P.wires.forEach((w,i)=>{
+    const a=node(w.a),b=node(w.b),x1=a.x+W,y1=a.y+portY(a,w.o),x2=b.x,y2=b.y+H/2,d=curve(x1,y1,x2,y2);
+    const p=svgPath(d,'w'+(selWire===w?' sel':''));p.id='w-'+i;
+    const h=svgPath(d,'hit');h.addEventListener('click',()=>{selWire=w;select(null,true)});
+    s.append(p,h);
+    if(selWire===w){const c=$('cut');c.hidden=false;c.style.left=(x1+x2)/2+'px';c.style.top=(y1+y2)/2+'px'}
+  });
+  if(draft)s.append(svgPath(curve(draft.x1,draft.y1,draft.x2,draft.y2),'w draft'));
+}
+function drawNodes(){
+  $('world').querySelectorAll('.node').forEach(e=>e.remove());
+  for(const n of P.nodes){
+    const T=TYPES[n.type],e=el('div','node'+(selNode===n.id?' sel':''));
+    e.id='n-'+n.id;e.dataset.id=n.id;e.tabIndex=0;e.setAttribute('role','button');
+    e.style.left=n.x+'px';e.style.top=n.y+'px';
+    const t=el('div');t.append(el('b','',T.name),el('span','',T.sum(n.cfg)));
+    if(T.hw&&n.dev!=='*')t.append(el('span','',n.dev));
+    e.append(icon(n.type),t);
+    if(T.cat!=='in'){const p=el('i','port inp');p.style.top=H/2+'px';e.append(p)}
+    if(T.cat!=='out')for(let o=0;o<outsOf(n);o++){const p=el('i','port out'+(outsOf(n)>1?' two':''));p.dataset.o=o;p.style.top=portY(n,o)+'px';
+      if(arm&&arm.id===n.id&&arm.o===o)p.classList.add('arm');if(outsOf(n)>1)p.append(el('em','',o+1));e.append(p)}
+    e.addEventListener('keydown',k=>{if(k.key==='Enter'){k.preventDefault();select(n.id)}});
+    $('world').append(e);
+  }
+  $('empty').hidden=P.nodes.length>0;
+}
+function draw(){drawNodes();drawWires();drawView()}
+function select(id,keepWire){selNode=id;if(!keepWire)selWire=null;draw();drawSettings()}
+function changed(n){save();if(n)startNode(n);draw()}
+
+function drawSettings(){
+  const box=$('settings'),n=node(selNode);box.hidden=!n;$('stage').classList.toggle('editing',!!n);
+  if(!n)return;
+  const T=TYPES[n.type];box.textContent='';
+  const head=el('div','row'),x=el('button','','閉じる');x.onclick=()=>select(null);head.append(el('h2','',T.name),x);box.append(head);
+  for(const f of T.f){
+    const d=el('div','f'),id='f-'+f.k;
+    if(f.opts){
+      d.append(el('p','',f.label));const s=el('div','seg');
+      for(const [v,name] of f.opts){const b=el('button',f.kind==='color'?'sw':'',f.kind==='color'?'':name);
+        if(f.kind==='color'){b.style.background='#'+v;b.setAttribute('aria-label',name)}
+        b.setAttribute('aria-pressed',n.cfg[f.k]===v);b.onclick=()=>{n.cfg[f.k]=v;changed(n);drawSettings()};s.append(b)}
+      d.append(s);
+    }else{
+      const l=el('label','',f.label),i=el('input');l.htmlFor=i.id=id;
+      if(f.kind==='num'){Object.assign(i,{type:'number',min:f.min,max:f.max,step:f.step,value:n.cfg[f.k],inputMode:f.min<0?'text':'decimal'});
+        i.onchange=()=>{const v=i.valueAsNumber;if(Number.isFinite(v))n.cfg[f.k]=clamp(f.step===1?Math.round(v):v,f.min,f.max);i.value=n.cfg[f.k];changed(n)}}
+      else{i.maxLength=f.max;i.value=n.cfg[f.k];i.oninput=()=>{n.cfg[f.k]=i.value;changed(n)}}
+      d.append(l,i);
+    }
+    box.append(d);
+  }
+  if(T.hw){
+    const d=el('div','f'),l=el('label','','使うブロック'),s=el('select');l.htmlFor=s.id='f-dev';
+    for(const v of new Set(['*',...devices.keys(),n.dev])){const o=el('option','',v==='*'?(T.cat==='in'?'どれでも':'つながっている全部'):v);o.value=v;s.append(o)}
+    s.value=n.dev;s.onchange=()=>{n.dev=s.value;changed(n)};d.append(l,s);box.append(d);
+  }
+  const a=el('div','acts'),t=el('button','main','試す'),r=el('button','','削除');
+  t.onclick=()=>{if(!running)return toast('停止中です。「停止中」をタップすると動きます');T.cat==='in'?fire(n):exec(n)};
+  r.onclick=()=>removeNode(n);a.append(t,r);box.append(a);
+}
+function removeNode(n){undoable(()=>{P.nodes=P.nodes.filter(m=>m!==n);P.wires=P.wires.filter(w=>w.a!==n.id&&w.b!==n.id)},TYPES[n.type].name+'を消しました')}
+function undoable(fn,msg){
+  const before=JSON.stringify(P);fn();selNode=selWire=arm=null;resetRuntime();save();select(null);
+  toast(msg,()=>{P=JSON.parse(before);resetRuntime();save();select(null)});
+}
+$('cut').onclick=()=>{const w=selWire;undoable(()=>{P.wires=P.wires.filter(x=>x!==w)},'線を消しました')};
+let toastT;
+function toast(msg,undo){const t=$('toast');t.hidden=false;t.firstElementChild.textContent=msg;const b=t.lastElementChild;b.hidden=!undo;b.onclick=()=>{undo();t.hidden=true};clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,undo?7000:3500)}
+
+// ===== 操作 =====
+const stage=$('stage');
+const toWorld=(cx,cy)=>{const r=stage.getBoundingClientRect();return{x:(cx-r.left-view.x)/view.k,y:(cy-r.top-view.y)/view.k}};
+function connectWire(a,o,b){
+  if(!a||!b||a===b)return;
+  if(canWire(P,a,b,o)){P.wires.push({a:a.id,o,b:b.id});save()}
+  else toast(TYPES[b.type].cat==='in'?'「きっかけ」には線をつなげません':P.wires.some(w=>w.a===a.id&&w.b===b.id&&w.o===o)?'もうつながっています':'輪になるつなぎ方はできません');
+}
+const nodeAt=(x,y)=>node(document.elementFromPoint(x,y)?.closest('.node')?.dataset.id);
+const ptr=new Map();let act=null,pinch=null;
+stage.addEventListener('pointerdown',e=>{
+  if(e.target.closest('.panel,#zoom,#cut'))return;
+  ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptr.size===2){const [p,q]=[...ptr.values()];act=null;draft=null;drawWires();pinch={d:Math.hypot(p.x-q.x,p.y-q.y)||1,k:view.k,w:toWorld((p.x+q.x)/2,(p.y+q.y)/2)};return}
+  if(ptr.size>2)return;
+  const port=e.target.closest('.port.out'),ne=e.target.closest('.node'),n=node(ne?.dataset.id);
+  const base={id:e.pointerId,sx:e.clientX,sy:e.clientY,moved:false};
+  if(port)act={...base,kind:'wire',n,o:+port.dataset.o};
+  else if(n)act={...base,kind:'node',n,ox:n.x,oy:n.y};
+  else act={...base,kind:'pan',ox:view.x,oy:view.y,hit:e.target.classList.contains('hit')};
+  if(!act.hit)stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener('pointermove',e=>{
+  if(ptr.has(e.pointerId))ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pinch&&ptr.size>=2){const [p,q]=[...ptr.values()],r=stage.getBoundingClientRect();view.k=clamp(pinch.k*Math.hypot(p.x-q.x,p.y-q.y)/pinch.d,.35,2);
+    view.x=(p.x+q.x)/2-r.left-pinch.w.x*view.k;view.y=(p.y+q.y)/2-r.top-pinch.w.y*view.k;drawView();return}
+  if(!act||act.id!==e.pointerId)return;
+  const dx=e.clientX-act.sx,dy=e.clientY-act.sy;
+  if(!act.moved&&Math.hypot(dx,dy)<8)return;
+  act.moved=true;
+  if(act.kind==='pan'){view.x=act.ox+dx;view.y=act.oy+dy;drawView()}
+  else if(act.kind==='node'){act.n.x=act.ox+dx/view.k;act.n.y=act.oy+dy/view.k;const q=$('n-'+act.n.id);q.style.left=act.n.x+'px';q.style.top=act.n.y+'px';drawWires()}
+  else{const w=toWorld(e.clientX,e.clientY);draft={x1:act.n.x+W,y1:act.n.y+portY(act.n,act.o),x2:w.x,y2:w.y};drawWires();
+    const t=nodeAt(e.clientX,e.clientY);document.querySelectorAll('.node.target').forEach(x=>x.classList.remove('target'));
+    if(t&&t!==act.n&&canWire(P,act.n,t,act.o))$('n-'+t.id).classList.add('target')}
+});
+function up(e){
+  ptr.delete(e.pointerId);if(ptr.size<2)pinch=null;
+  if(!act||act.id!==e.pointerId)return;
+  const a=act;act=null;draft=null;
+  if(e.type==='pointercancel'){draw();return}
+  if(a.kind==='wire'){
+    if(a.moved){connectWire(a.n,a.o,nodeAt(e.clientX,e.clientY));arm=null}
+    else{arm=arm&&arm.id===a.n.id&&arm.o===a.o?null:{id:a.n.id,o:a.o};if(arm)toast('つなぐ先の部品をタップしてください')}
+    draw();
+  }else if(a.kind==='node'){
+    if(a.moved){a.n.x=Math.round(a.n.x/12)*12;a.n.y=Math.round(a.n.y/12)*12;save();draw()}
+    else if(arm){connectWire(node(arm.id),arm.o,a.n);arm=null;draw()}
+    else select(a.n.id);
+  }else if(!a.moved&&!a.hit){arm=null;select(null)}
+}
+stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+function zoomAt(f,cx,cy){const r=stage.getBoundingClientRect();cx??=r.left+r.width/2;cy??=r.top+r.height/2;const w=toWorld(cx,cy);view.k=clamp(view.k*f,.35,2);view.x=cx-r.left-w.x*view.k;view.y=cy-r.top-w.y*view.k;drawView()}
+stage.addEventListener('wheel',e=>{if(e.target.closest('.panel'))return;e.preventDefault();zoomAt(Math.exp(-e.deltaY/500),e.clientX,e.clientY)},{passive:false});
+$('zi').onclick=()=>zoomAt(1.25);$('zo').onclick=()=>zoomAt(.8);$('zf').onclick=fit;
+function fit(){
+  if(!P.nodes.length){view={x:20,y:20,k:1};return drawView()}
+  const xs=P.nodes.map(n=>n.x),ys=P.nodes.map(n=>n.y),x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)+W-x,h=Math.max(...ys)+H-y;
+  // お試しブロックに隠れないよう、その上か右の広いほうに収める
+  const sw=stage.clientWidth,sh=stage.clientHeight-70,s=$('sim'),areas=s.hidden?[[0,sw,sh]]:[[0,sw,sh-s.offsetHeight-12],[s.offsetWidth+12,sw-s.offsetWidth-12,sh]];
+  const [k,left,vw,vh]=areas.map(([l,aw,ah])=>[Math.min((aw-60)/w,(ah-30)/h),l,aw,ah]).sort((p,q)=>q[0]-p[0])[0];
+  view.k=clamp(k,.35,1.1);view.x=left+(vw-w*view.k)/2-x*view.k;view.y=70+(vh-h*view.k)/2-y*view.k;drawView();
+}
+
+function addNode(type,cx,cy){
+  const n={id:uid(),type,cfg:{...TYPES[type].def},dev:'*'};
+  if(cx==null){const r=stage.getBoundingClientRect();const w=toWorld(r.left+r.width*.5,r.top+r.height*.3);n.x=w.x-W/2;n.y=w.y-H/2;
+    while(P.nodes.some(m=>Math.abs(m.x-n.x)<W&&Math.abs(m.y-n.y)<H+8))n.y+=H+20}
+  else{const w=toWorld(cx,cy);n.x=w.x-W/2;n.y=w.y-H/2}
+  n.x=Math.round(n.x/12)*12;n.y=Math.round(n.y/12)*12;
+  P.nodes.push(n);startNode(n);save();select(n.id);return n;
+}
+for(const [cat,label] of CATS){
+  $('palette').append(el('h2','',label));
+  for(const type in TYPES)if(TYPES[type].cat===cat){
+    const b=el('button','item');b.append(icon(type),el('span','',TYPES[type].name));let s=null,ghost=null;
+    b.addEventListener('pointerdown',e=>{s={x:e.clientX,y:e.clientY,id:e.pointerId};b.setPointerCapture(e.pointerId)});
+    b.addEventListener('pointermove',e=>{
+      if(!s||s.id!==e.pointerId)return;
+      if(!ghost&&Math.hypot(e.clientX-s.x,e.clientY-s.y)>12){ghost=icon(type);ghost.style.cssText='position:fixed;z-index:10;width:52px;height:52px;margin:-26px;pointer-events:none';document.body.append(ghost)}
+      if(ghost){ghost.style.left=e.clientX+'px';ghost.style.top=e.clientY+'px'}
+    });
+    const end=e=>{
+      if(ghost){ghost.remove();ghost=null;b._drag=true;setTimeout(()=>b._drag=false,50);const r=stage.getBoundingClientRect();
+        if(e.type==='pointerup'&&e.clientX>r.left&&e.clientX<r.right&&e.clientY>r.top&&e.clientY<r.bottom)addNode(type,e.clientX,e.clientY)}
+      s=null};
+    b.addEventListener('pointerup',end);b.addEventListener('pointercancel',end);
+    b.onclick=()=>{if(!b._drag)addNode(type)};
+    $('palette').append(b);
+  }
+}
+$('run').onclick=()=>{running=!running;$('run').textContent=running?'動作中':'停止中';$('run').setAttribute('aria-pressed',running);resetRuntime();wake()};
+const menu=o=>{$('menu').hidden=!o;$('more').setAttribute('aria-expanded',o)};
+$('more').onclick=()=>menu($('menu').hidden);
+addEventListener('pointerdown',e=>{if(!e.target.closest('#menu,#more'))menu(false)});
+$('msim').onclick=()=>{menu(false);select(null);openSim()};
+$('mclr').onclick=()=>{menu(false);undoable(()=>{P={nodes:[],wires:[]}},'全部消しました')};
+$('mexp').onclick=()=>{menu(false);const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(P,null,1)],{type:'application/json'}));a.download='tsunagu.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+$('mimp').onclick=()=>{menu(false);$('file').click()};
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const p=clean(JSON.parse(await f.text()));undoable(()=>{P=p},'読み込みました');fit()}catch{toast('このファイルは読み込めませんでした')}};
+addEventListener('keydown',e=>{if(e.target.closest('input,select'))return;
+  if(e.key==='Delete'||e.key==='Backspace'){if(selNode)removeNode(node(selNode));else if(selWire)$('cut').click()}
+  if(e.key==='Escape'){arm=null;menu(false);select(null)}});
+
+// 動作中は画面が消えないようにする
+let lock;
+async function wake(){try{if(running&&document.visibilityState==='visible'){if(!lock||lock.released)lock=await navigator.wakeLock.request('screen')}else{await lock?.release()}}catch{}}
+document.addEventListener('visibilitychange',wake);
+addEventListener('resize',drawView);
+
+// ===== 開始 =====
+let saved=null;try{const s=localStorage.getItem('tsunagu');if(s)saved=clean(JSON.parse(s))}catch{}
+P=saved||SAMPLE();
+if(!saved||!navigator.bluetooth)openSim();
+resetRuntime();draw();fit();wake();
+</script>
+</body>
+</html>
